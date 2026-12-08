@@ -39,4 +39,9 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     translate: "C-a",
     allowWithoutContext: true,
   },
+  {
+    name: "prefix-command",
+    match: "C-S-x",
+    action: "prefix-popup",
+  },
 ];

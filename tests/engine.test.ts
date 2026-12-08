@@ -3,8 +3,8 @@ import { DEFAULT_BINDINGS } from "../src/keymap/defaults";
 import { KeymapEngine, SYNTHETIC_TTL_MS } from "../src/keymap/engine";
 
 describe("KeymapEngine", () => {
-  it("contains all 22 default bindings", () => {
-    expect(DEFAULT_BINDINGS).toHaveLength(22);
+  it("contains all 23 default bindings", () => {
+    expect(DEFAULT_BINDINGS).toHaveLength(23);
   });
 
   it("translates C-d to <delete> and pairs keydown/keyup suppression", () => {
@@ -181,15 +181,24 @@ describe("KeymapEngine", () => {
     expect(nextUp).toEqual({ handled: false, synthesize: [] });
   });
 
-  it("allows action: prefix-popup when activeContextId === 0", () => {
-    const engine = new KeymapEngine([
-      ...DEFAULT_BINDINGS,
-      { name: "prefix-popup", match: "C-S-x", action: "prefix-popup" },
-    ]);
+  it("triggers C-S-x prefix-popup even when activeContextId === 0 and respects isBypassed", () => {
+    const engine = new KeymapEngine();
     const res = engine.handleKeyEvent(
-      { type: "keydown", key: "x", ctrlKey: true, shiftKey: true },
+      { type: "keydown", key: "X", ctrlKey: true, shiftKey: true },
       { isBypassed: false, activeContextId: 0, now: 1000 },
     );
     expect(res).toEqual({ handled: true, synthesize: [], action: "prefix-popup" });
+
+    const up = engine.handleKeyEvent(
+      { type: "keyup", key: "x", ctrlKey: true, shiftKey: true },
+      { isBypassed: false, activeContextId: 0, now: 1010 },
+    );
+    expect(up).toEqual({ handled: true, synthesize: [] });
+
+    const bypassed = engine.handleKeyEvent(
+      { type: "keydown", key: "X", ctrlKey: true, shiftKey: true },
+      { isBypassed: true, activeContextId: 1, now: 1020 },
+    );
+    expect(bypassed).toEqual({ handled: false, synthesize: [] });
   });
 });

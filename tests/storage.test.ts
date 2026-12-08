@@ -3,6 +3,7 @@ import {
   DEFAULT_STORAGE_CONFIG,
   compileBypassRegex,
   normalizeStorageConfig,
+  validateBypassRegex,
 } from "../src/shared/storage";
 
 describe("compileBypassRegex", () => {
@@ -36,5 +37,26 @@ describe("normalizeStorageConfig", () => {
       bypassTitleRegex: "Emacs",
       bypassNonBrowser: true,
     });
+  });
+});
+
+describe("validateBypassRegex", () => {
+  it("treats empty and whitespace-only strings as valid and disabled", () => {
+    expect(validateBypassRegex("")).toEqual({ valid: true, empty: true });
+    expect(validateBypassRegex("   ")).toEqual({ valid: true, empty: true });
+  });
+
+  it("accepts valid regex patterns", () => {
+    expect(validateBypassRegex("Google Docs|Overleaf")).toEqual({
+      valid: true,
+      empty: false,
+    });
+  });
+
+  it("returns an explicit error for invalid regex patterns", () => {
+    const res = validateBypassRegex("[unclosed");
+    expect(res.valid).toBe(false);
+    expect(res.empty).toBe(false);
+    expect(res.error).toBeTruthy();
   });
 });

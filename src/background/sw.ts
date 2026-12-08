@@ -158,6 +158,16 @@ async function processKeyEvent(
 
     handled = result.handled;
 
+    if (result.action === "prefix-popup") {
+      try {
+        void chrome.action.openPopup().catch((err) => {
+          console.warn("openPopup failed:", err);
+        });
+      } catch (err) {
+        console.warn("openPopup failed:", err);
+      }
+    }
+
     if (result.synthesize.length > 0) {
       await sendKeyEventsAsync(
         activeContextId,

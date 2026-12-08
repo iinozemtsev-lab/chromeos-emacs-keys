@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>C-S-x Prefix</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #1e1e2e;
+        --surface: #282839;
+        --border: #3b3b52;
+        --text: #cdd6f4;
+        --muted: #9399b2;
+        --accent: #89b4fa;
+        --error-bg: #3b232a;
+        --error-text: #f38ba8;
+        --info-bg: #233044;
+        --info-text: #89b4fa;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f8f9fc;
+          --surface: #ffffff;
+          --border: #dce0e8;
+          --text: #1e2030;
+          --muted: #5c6370;
+          --accent: #1d4ed8;
+          --error-bg: #fef2f2;
+          --error-text: #b91c1c;
+          --info-bg: #eff6ff;
+          --info-text: #1d4ed8;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 10px;
+        width: 360px;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-weight: 600;
+      }
+      .prefix-badge {
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        color: var(--accent);
+      }
+      .hint {
+        font-size: 11px;
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .cmd-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .cmd-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        cursor: pointer;
+      }
+      .cmd-item:hover {
+        border-color: var(--accent);
+      }
+      kbd {
+        display: inline-block;
+        min-width: 22px;
+        text-align: center;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent);
+      }
+      .status {
+        margin-top: 8px;
+        padding: 7px 9px;
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      .status.error {
+        background: var(--error-bg);
+        color: var(--error-text);
+      }
+      .status.info {
+        background: var(--info-bg);
+        color: var(--info-text);
+      }
+      .hidden {
+        display: none;
+      }
+      #filter-input {
+        width: 100%;
+        padding: 7px 9px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 13px;
+        outline: none;
+      }
+      #filter-input:focus {
+        border-color: var(--accent);
+      }
+      #tab-list {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+        max-height: 280px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .tab-item {
+        padding: 6px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+      .tab-item.selected {
+        background: var(--surface);
+        border-color: var(--accent);
+      }
+      .tab-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-weight: 500;
+      }
+      .tab-host {
+        font-size: 11px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .empty-tabs {
+        padding: 10px 8px;
+        color: var(--muted);
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="command-view">
+      <div class="header">
+        <span class="prefix-badge">C-S-x -</span>
+        <span class="hint">C-g / Esc to cancel</span>
+      </div>
+      <ul class="cmd-list">
+        <li class="cmd-item" data-cmd="3"><kbd>3</kbd><span>Split tab (Split View)</span></li>
+        <li class="cmd-item" data-cmd="1"><kbd>1</kbd><span>Unsplit, keep this pane</span></li>
+        <li class="cmd-item" data-cmd="0"><kbd>0</kbd><span>Unsplit, keep other pane</span></li>
+        <li class="cmd-item" data-cmd="o"><kbd>o</kbd><span>Other pane / next window</span></li>
+        <li class="cmd-item" data-cmd="b"><kbd>b</kbd><span>Switch buffer (tab)</span></li>
+        <li class="cmd-item" data-cmd="k"><kbd>k</kbd><span>Close active tab</span></li>
+      </ul>
+    </div>
+
+    <div id="switcher-view" class="hidden">
+      <div class="header">
+        <span class="prefix-badge">Switch buffer</span>
+        <span class="hint">C-n/C-p, Enter, C-g</span>
+      </div>
+      <input
+        id="filter-input"
+        type="text"
+        placeholder="Filter tabs by title or host..."
+        autocomplete="off"
+      />
+      <ul id="tab-list"></ul>
+    </div>
+
+    <div id="status-banner" class="status hidden" role="status"></div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

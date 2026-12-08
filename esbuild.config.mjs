@@ -8,15 +8,21 @@ rmSync(distDir, { recursive: true, force: true });
 mkdirSync(distDir, { recursive: true });
 
 await esbuild.build({
-  entryPoints: ["src/background/sw.ts"],
+  entryPoints: {
+    background: "src/background/sw.ts",
+    popup: "src/popup/popup.ts",
+    options: "src/options/options.ts",
+  },
   bundle: true,
   format: "esm",
   platform: "browser",
   target: "chrome120",
-  outfile: "dist/background.js",
+  outdir: "dist",
   sourcemap: false,
   minify: false,
 });
 
 cpSync("manifest.json", "dist/manifest.json");
+cpSync("src/popup/popup.html", "dist/popup.html");
+cpSync("src/options/options.html", "dist/options.html");
 cpSync("icons", "dist/icons", { recursive: true });
