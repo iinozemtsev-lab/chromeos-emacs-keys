@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Run TypeScript tests
+        run: npm test
+
+      - name: Build unpacked extension
+        run: npm run build
+
+      - name: Run Python tests
+        run: python3 -m unittest discover -s tests -p '*_test.py'
+
+      - name: Verify manifest hygiene and tag version
+        run: |
+          python3 -c '
+          import json, os, sys
+          with open("dist/manifest.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          if "key" in data:
+              sys.exit("Error: dist/manifest.json must not contain a key field")
+          tag = os.environ["GITHUB_REF_NAME"]
+          expected = tag[1:] if tag.startswith("v") else tag
+          if data.get("version") != expected:
+              sys.exit(f"Version mismatch: manifest={data.get(\"version\")} tag={expected}")
+          print(f"Verified version {expected}")
+          '
+
+      - name: Package release zip and SHA256SUMS
+        run: |
+          ARCHIVE="chromeos-emacs-keys-${GITHUB_REF_NAME}.zip"
+          (cd dist && zip -r "../${ARCHIVE}" .)
+          sha256sum "${ARCHIVE}" > SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ARCHIVE="chromeos-emacs-keys-${GITHUB_REF_NAME}.zip"
+          gh release create "${GITHUB_REF_NAME}" "${ARCHIVE}" SHA256SUMS \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes

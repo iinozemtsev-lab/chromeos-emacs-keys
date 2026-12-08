@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.zip
+SHA256SUMS
+.DS_Store
+__pycache__/
+*.pyc

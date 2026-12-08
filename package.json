@@ -1,0 +1,18 @@
+{
+  "name": "chromeos-emacs-keys",
+  "version": "0.1.0",
+  "description": "System-wide ChromeOS Emacs keybindings on us(dvorak-alt-intl)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.290",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
