@@ -157,4 +157,39 @@ describe("KeymapEngine", () => {
       ),
     ).toEqual({ handled: false, synthesize: [] });
   });
+
+  it("clears consumedKeys across bypass transitions so unrelated keyups are not swallowed", () => {
+    const engine = new KeymapEngine();
+    const down = engine.handleKeyEvent(
+      { type: "keydown", key: "d", ctrlKey: true },
+      { isBypassed: false, activeContextId: 1, now: 1000 },
+    );
+    expect(down.handled).toBe(true);
+
+    // Bypass flips on before keyup.
+    const bypassedUp = engine.handleKeyEvent(
+      { type: "keyup", key: "d" },
+      { isBypassed: true, activeContextId: 1, now: 1010 },
+    );
+    expect(bypassedUp).toEqual({ handled: false, synthesize: [] });
+
+    // Bypass flips off; a subsequent unrelated keyup for 'd' must not be swallowed.
+    const nextUp = engine.handleKeyEvent(
+      { type: "keyup", key: "d" },
+      { isBypassed: false, activeContextId: 1, now: 1020 },
+    );
+    expect(nextUp).toEqual({ handled: false, synthesize: [] });
+  });
+
+  it("allows action: prefix-popup when activeContextId === 0", () => {
+    const engine = new KeymapEngine([
+      ...DEFAULT_BINDINGS,
+      { name: "prefix-popup", match: "C-S-x", action: "prefix-popup" },
+    ]);
+    const res = engine.handleKeyEvent(
+      { type: "keydown", key: "x", ctrlKey: true, shiftKey: true },
+      { isBypassed: false, activeContextId: 0, now: 1000 },
+    );
+    expect(res).toEqual({ handled: true, synthesize: [], action: "prefix-popup" });
+  });
 });

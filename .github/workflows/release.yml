@@ -44,8 +44,9 @@ jobs:
               sys.exit("Error: dist/manifest.json must not contain a key field")
           tag = os.environ["GITHUB_REF_NAME"]
           expected = tag[1:] if tag.startswith("v") else tag
-          if data.get("version") != expected:
-              sys.exit(f"Version mismatch: manifest={data.get(\"version\")} tag={expected}")
+          version = data.get("version")
+          if version != expected:
+              sys.exit(f"Version mismatch: manifest={version} tag={expected}")
           print(f"Verified version {expected}")
           '
 

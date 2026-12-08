@@ -116,6 +116,65 @@ class PatchKeyTest(unittest.TestCase):
             self.assertFalse((out / "existing.txt").exists())
             self.assertTrue((out / "manifest.json").is_file())
 
+    def test_failed_validation_preserves_out_even_with_force(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zip_path = root / "bad.zip"
+            out = root / "out"
+            key_file = root / "key.txt"
+            key_file.write_text(VALID_KEY, encoding="utf-8")
+
+            out.mkdir()
+            (out / "keep.txt").write_text("precious", encoding="utf-8")
+
+            # Zip missing manifest.json
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.writestr("background.js", "console.log(1);")
+
+            rc = patch_key.main(
+                ["--zip", str(zip_path), "--key-file", str(key_file), "--out", str(out), "--force"]
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertTrue((out / "keep.txt").exists())
+
+    def test_rejects_symlink_out_and_overlapping_dirs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "dist"
+            self._write_manifest_dir(src)
+            key_file = root / "key.txt"
+            key_file.write_text(VALID_KEY, encoding="utf-8")
+
+            symlink_out = root / "link_out"
+            symlink_out.symlink_to(root / "nonexistent_target")
+            rc_sym = patch_key.main(
+                ["--dir", str(src), "--key-file", str(key_file), "--out", str(symlink_out), "--force"]
+            )
+            self.assertNotEqual(rc_sym, 0)
+
+            nested_out = src / "sub"
+            rc_overlap = patch_key.main(
+                ["--dir", str(src), "--key-file", str(key_file), "--out", str(nested_out)]
+            )
+            self.assertNotEqual(rc_overlap, 0)
+
+    def test_rejects_backslash_zip_slip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zip_path = root / "backslash.zip"
+            out = root / "out"
+            key_file = root / "key.txt"
+            key_file.write_text(VALID_KEY, encoding="utf-8")
+
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.writestr("..\\escape.txt", "pwned")
+                zf.writestr("manifest.json", "{}")
+
+            rc = patch_key.main(
+                ["--zip", str(zip_path), "--key-file", str(key_file), "--out", str(out)]
+            )
+            self.assertNotEqual(rc, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

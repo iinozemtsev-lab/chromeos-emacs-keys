@@ -7,9 +7,12 @@ import argparse
 import base64
 import binascii
 import json
+import ntpath
 import os
+import posixpath
 import shutil
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -29,6 +32,18 @@ def validate_key(raw: str) -> str:
     return key
 
 
+def validate_zip_member(member: str) -> str:
+    if "\\" in member:
+        raise ValueError(f"Refusing backslash in zip archive path: {member}")
+    drive, _ = ntpath.splitdrive(member)
+    if drive or member.startswith("/") or os.path.isabs(member):
+        raise ValueError(f"Refusing absolute or drive-qualified path in zip archive: {member}")
+    parts = posixpath.normpath(member).split("/")
+    if ".." in parts or ".." in member.split("/"):
+        raise ValueError(f"Refusing path traversal in zip archive: {member}")
+    return member
+
+
 def safe_extract_zip(zip_path: Path, out_dir: Path) -> None:
     out_resolved = out_dir.resolve()
     with zipfile.ZipFile(zip_path, "r") as zf:
@@ -37,11 +52,7 @@ def safe_extract_zip(zip_path: Path, out_dir: Path) -> None:
             # Reject symlinks stored in zip attributes.
             if (info.external_attr >> 16) & 0o170000 == 0o120000:
                 raise ValueError(f"Refusing symlink in zip archive: {member}")
-            if member.startswith(("/", "\\")) or os.path.isabs(member):
-                raise ValueError(f"Refusing absolute path in zip archive: {member}")
-            parts = Path(member).parts
-            if ".." in parts:
-                raise ValueError(f"Refusing path traversal in zip archive: {member}")
+            validate_zip_member(member)
             target = (out_resolved / member).resolve()
             if target != out_resolved and not target.is_relative_to(out_resolved):
                 raise ValueError(f"Refusing zip-slip path: {member}")
@@ -57,16 +68,29 @@ def safe_extract_zip(zip_path: Path, out_dir: Path) -> None:
                     shutil.copyfileobj(src, dst)
 
 
-def prepare_output_dir(out_dir: Path, force: bool) -> None:
+def validate_output_dir(out_dir: Path, force: bool) -> None:
+    if out_dir.is_symlink():
+        raise ValueError(f"Refusing symlink output path: {out_dir}")
     if out_dir.exists():
         if not out_dir.is_dir():
             raise ValueError(f"Output path exists and is not a directory: {out_dir}")
-        if any(out_dir.iterdir()):
-            if not force:
-                raise ValueError(
-                    f"Output directory '{out_dir}' is not empty; pass --force to overwrite"
-                )
-            shutil.rmtree(out_dir)
+        if any(out_dir.iterdir()) and not force:
+            raise ValueError(
+                f"Output directory '{out_dir}' is not empty; pass --force to overwrite"
+            )
+
+
+def commit_staged_dir(staging_dir: Path, out_dir: Path, force: bool) -> None:
+    if out_dir.is_symlink():
+        raise ValueError(f"Refusing symlink output path: {out_dir}")
+    if out_dir.exists():
+        if not force and any(out_dir.iterdir()):
+            raise ValueError(
+                f"Output directory '{out_dir}' is not empty; pass --force to overwrite"
+            )
+        shutil.rmtree(out_dir)
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(staging_dir), str(out_dir))
 
 
 def patch_manifest(out_dir: Path, key: str) -> None:
@@ -101,21 +125,30 @@ def main(argv: list[str] | None = None) -> int:
         if not args.key_file.is_file():
             raise ValueError(f"Key file not found: {args.key_file}")
         key = validate_key(args.key_file.read_text(encoding="utf-8"))
+        validate_output_dir(args.out, args.force)
 
         if args.dir is not None:
             if not args.dir.is_dir():
                 raise ValueError(f"Source directory not found: {args.dir}")
-            if args.dir.resolve() == args.out.resolve():
-                raise ValueError("Source --dir and --out must be different directories")
-            prepare_output_dir(args.out, args.force)
-            shutil.copytree(args.dir, args.out, dirs_exist_ok=True)
+            src_resolved = args.dir.resolve()
+            out_resolved = args.out.resolve()
+            if src_resolved.is_relative_to(out_resolved) or out_resolved.is_relative_to(src_resolved):
+                raise ValueError("Source --dir and --out must not overlap")
         else:
             if not args.zip.is_file():
                 raise ValueError(f"Zip archive not found: {args.zip}")
-            prepare_output_dir(args.out, args.force)
-            safe_extract_zip(args.zip, args.out)
 
-        patch_manifest(args.out, key)
+        # Stage and validate completely in a temporary directory before touching --out.
+        stage_parent = args.out.parent if args.out.parent.exists() else None
+        with tempfile.TemporaryDirectory(dir=stage_parent) as tmp_dir:
+            staging_dir = Path(tmp_dir) / "staged"
+            if args.dir is not None:
+                shutil.copytree(args.dir, staging_dir)
+            else:
+                safe_extract_zip(args.zip, staging_dir)
+
+            patch_manifest(staging_dir, key)
+            commit_staged_dir(staging_dir, args.out, args.force)
     except (ValueError, OSError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

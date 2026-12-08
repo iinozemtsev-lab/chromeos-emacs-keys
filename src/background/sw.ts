@@ -23,6 +23,7 @@ let bypassRegex: RegExp | null = null;
 let isBypassed = false;
 let activeContextId = 0;
 let activeEngineID: string | null = null;
+let bypassRefreshGen = 0;
 
 let initPromise: Promise<void> | null = null;
 let eventQueue: Promise<void> = Promise.resolve();
@@ -40,35 +41,38 @@ async function persistSessionState(): Promise<void> {
   await chrome.storage.session.set({ [SESSION_STATE_KEY]: state });
 }
 
-async function refreshBypassForWindow(windowId: number): Promise<void> {
-  if (windowId === chrome.windows.WINDOW_ID_NONE) {
-    isBypassed = config.bypassNonBrowser;
-    return;
-  }
-  try {
-    const tabs = await chrome.tabs.query({ active: true, windowId });
-    const title = tabs[0]?.title ?? "";
-    isBypassed = bypassRegex ? bypassRegex.test(title) : false;
-  } catch {
-    isBypassed = false;
-  }
-}
-
 async function refreshBypassState(): Promise<void> {
+  const gen = ++bypassRefreshGen;
   try {
     const win = await chrome.windows.getLastFocused({ populate: true });
-    if (!win || !win.focused || win.id === undefined || win.id === chrome.windows.WINDOW_ID_NONE) {
+    if (gen !== bypassRefreshGen) {
+      return;
+    }
+    if (
+      !win ||
+      !win.focused ||
+      win.id === undefined ||
+      win.id === chrome.windows.WINDOW_ID_NONE
+    ) {
       isBypassed = config.bypassNonBrowser;
       return;
     }
-    const activeTab = win.tabs?.find((t) => t.active);
-    if (activeTab) {
-      isBypassed = bypassRegex ? bypassRegex.test(activeTab.title ?? "") : false;
-      return;
+
+    let activeTab = win.tabs?.find((t) => t.active);
+    if (!activeTab) {
+      const tabs = await chrome.tabs.query({ active: true, windowId: win.id });
+      if (gen !== bypassRefreshGen) {
+        return;
+      }
+      activeTab = tabs[0];
     }
-    await refreshBypassForWindow(win.id);
+
+    const title = activeTab?.title ?? "";
+    isBypassed = bypassRegex ? bypassRegex.test(title) : false;
   } catch {
-    isBypassed = false;
+    if (gen === bypassRefreshGen) {
+      isBypassed = false;
+    }
   }
 }
 
@@ -81,7 +85,9 @@ function ensureInitialized(): Promise<void> {
       ]);
       applyConfig(loadedConfig);
 
-      const session = sessionResult[SESSION_STATE_KEY] as Partial<SessionState> | undefined;
+      const session = sessionResult[SESSION_STATE_KEY] as
+        | Partial<SessionState>
+        | undefined;
       if (session) {
         if (typeof session.activeContextId === "number") {
           activeContextId = session.activeContextId;
@@ -96,9 +102,16 @@ function ensureInitialized(): Promise<void> {
       }
 
       await refreshBypassState();
-    })();
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
   }
   return initPromise;
+}
+
+function enqueueWork(fn: () => Promise<void>): void {
+  eventQueue = eventQueue.then(fn).catch(() => {});
 }
 
 function sendKeyEventsAsync(
@@ -117,10 +130,18 @@ async function processKeyEvent(
   _engineID: string,
   keyData: chrome.input.ime.KeyboardEvent,
 ): Promise<void> {
-  await ensureInitialized();
+  let responded = false;
+  const replyHandled = (handled: boolean): void => {
+    if (!responded && keyData.requestId !== undefined) {
+      responded = true;
+      chrome.input.ime.keyEventHandled(keyData.requestId, handled);
+    }
+  };
 
   let handled = false;
   try {
+    await ensureInitialized();
+
     const result = engine.handleKeyEvent(
       {
         type: keyData.type === "keyup" ? "keyup" : "keydown",
@@ -152,10 +173,10 @@ async function processKeyEvent(
         })),
       );
     }
+  } catch {
+    handled = false;
   } finally {
-    if (keyData.requestId !== undefined) {
-      chrome.input.ime.keyEventHandled(keyData.requestId, handled);
-    }
+    replyHandled(handled);
   }
 }
 
@@ -166,17 +187,12 @@ async function processKeyEvent(
     extraInfoSpec?: string[],
   ) => void
 )((engineID, keyData) => {
-  eventQueue = eventQueue
-    .then(() => processKeyEvent(engineID, keyData))
-    .catch(() => {
-      if (keyData.requestId !== undefined) {
-        chrome.input.ime.keyEventHandled(keyData.requestId, false);
-      }
-    });
+  enqueueWork(() => processKeyEvent(engineID, keyData));
 }, ["async"]);
 
 chrome.input.ime.onActivate.addListener((engineID) => {
-  void ensureInitialized().then(async () => {
+  enqueueWork(async () => {
+    await ensureInitialized();
     activeEngineID = engineID;
     keepalive.start();
     await persistSessionState();
@@ -185,7 +201,8 @@ chrome.input.ime.onActivate.addListener((engineID) => {
 });
 
 chrome.input.ime.onDeactivated.addListener(() => {
-  void ensureInitialized().then(async () => {
+  enqueueWork(async () => {
+    await ensureInitialized();
     activeEngineID = null;
     activeContextId = 0;
     keepalive.stop();
@@ -194,14 +211,16 @@ chrome.input.ime.onDeactivated.addListener(() => {
 });
 
 chrome.input.ime.onFocus.addListener((context) => {
-  void ensureInitialized().then(async () => {
+  enqueueWork(async () => {
+    await ensureInitialized();
     activeContextId = context.contextID;
     await persistSessionState();
   });
 });
 
 chrome.input.ime.onBlur.addListener((contextID) => {
-  void ensureInitialized().then(async () => {
+  enqueueWork(async () => {
+    await ensureInitialized();
     if (activeContextId === contextID) {
       activeContextId = 0;
       await persistSessionState();
@@ -209,23 +228,33 @@ chrome.input.ime.onBlur.addListener((contextID) => {
   });
 });
 
-chrome.tabs.onActivated.addListener((activeInfo) => {
-  void ensureInitialized().then(() => refreshBypassForWindow(activeInfo.windowId));
+chrome.tabs.onActivated.addListener(() => {
+  enqueueWork(async () => {
+    await ensureInitialized();
+    await refreshBypassState();
+  });
 });
 
 chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
-  if (changeInfo.title !== undefined && tab.active && tab.windowId !== undefined) {
-    void ensureInitialized().then(() => refreshBypassForWindow(tab.windowId));
+  if (changeInfo.title !== undefined && tab.active) {
+    enqueueWork(async () => {
+      await ensureInitialized();
+      await refreshBypassState();
+    });
   }
 });
 
-chrome.windows.onFocusChanged.addListener((windowId) => {
-  void ensureInitialized().then(() => refreshBypassForWindow(windowId));
+chrome.windows.onFocusChanged.addListener(() => {
+  enqueueWork(async () => {
+    await ensureInitialized();
+    await refreshBypassState();
+  });
 });
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === "sync" && CONFIG_STORAGE_KEY in changes) {
-    void ensureInitialized().then(async () => {
+    enqueueWork(async () => {
+      await ensureInitialized();
       applyConfig(normalizeStorageConfig(changes[CONFIG_STORAGE_KEY].newValue));
       await refreshBypassState();
     });
@@ -233,7 +262,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  keepalive.handleAlarm(alarm);
+  enqueueWork(async () => {
+    await ensureInitialized();
+    keepalive.handleAlarm(alarm);
+  });
 });
 
-void ensureInitialized();
+void ensureInitialized().catch(() => {});

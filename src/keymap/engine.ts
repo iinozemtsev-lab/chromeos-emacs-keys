@@ -87,8 +87,10 @@ export class KeymapEngine {
       return { handled: false, synthesize: [] };
     }
 
-    // 2. Bypass check.
+    // 2. Bypass check. Clear consumedKeys so a keydown before bypass does not
+    //    leave a stale entry that swallows an unrelated keyup after bypass ends.
     if (state.isBypassed) {
+      this.consumedKeys.clear();
       return { handled: false, synthesize: [] };
     }
 
