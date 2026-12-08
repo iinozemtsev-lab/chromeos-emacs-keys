@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ChromeOS Emacs Keys Options</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #1e1e2e;
+        --surface: #282839;
+        --border: #3b3b52;
+        --text: #cdd6f4;
+        --muted: #9399b2;
+        --accent: #89b4fa;
+        --error: #f38ba8;
+        --ok: #a6e3a1;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f8f9fc;
+          --surface: #ffffff;
+          --border: #dce0e8;
+          --text: #1e2030;
+          --muted: #5c6370;
+          --accent: #1d4ed8;
+          --error: #b91c1c;
+          --ok: #15803d;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        min-width: 420px;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+        background: var(--bg);
+        color: var(--text);
+      }
+      h1 {
+        margin: 0 0 14px;
+        font-size: 16px;
+      }
+      .field {
+        margin-bottom: 14px;
+      }
+      label.block-label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      input[type="text"] {
+        width: 100%;
+        padding: 7px 9px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 13px;
+        outline: none;
+      }
+      input[type="text"]:focus {
+        border-color: var(--accent);
+      }
+      input[type="text"].invalid {
+        border-color: var(--error);
+      }
+      .feedback {
+        margin-top: 5px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .feedback.error {
+        color: var(--error);
+      }
+      .feedback.ok {
+        color: var(--ok);
+      }
+      .checkbox-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .help {
+        margin-top: 4px;
+        margin-left: 22px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      button {
+        padding: 7px 14px;
+        border-radius: 6px;
+        border: 1px solid var(--accent);
+        background: var(--accent);
+        color: #ffffff;
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      #save-status {
+        font-size: 12px;
+        color: var(--ok);
+      }
+      #save-status.error {
+        color: var(--error);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>ChromeOS Emacs Keys</h1>
+    <form id="options-form">
+      <div class="field">
+        <label class="block-label" for="bypass-regex">
+          Window-title bypass regex (case-insensitive)
+        </label>
+        <input
+          id="bypass-regex"
+          type="text"
+          placeholder="e.g. Google Docs|Overleaf (leave empty to disable)"
+          autocomplete="off"
+        />
+        <div id="regex-feedback" class="feedback">Disabled (empty)</div>
+      </div>
+
+      <div class="field">
+        <label class="checkbox-row">
+          <input id="bypass-non-browser" type="checkbox" checked />
+          <span>Auto-bypass non-browser / Crostini windows</span>
+        </label>
+        <div class="help">
+          Passes keys through unmodified when no Chrome browser window is focused.
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="save-btn" type="submit">Save</button>
+        <span id="save-status" role="status"></span>
+      </div>
+    </form>
+
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

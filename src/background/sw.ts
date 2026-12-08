@@ -9,6 +9,7 @@ import {
   normalizeStorageConfig,
 } from "../shared/storage";
 import { KeepaliveManager } from "./keepalive";
+import { openPrefixPopup } from "./prefix";
 
 interface SessionState {
   activeContextId: number;
@@ -157,6 +158,10 @@ async function processKeyEvent(
     );
 
     handled = result.handled;
+
+    if (result.action === "prefix-popup") {
+      openPrefixPopup(() => chrome.action.openPopup());
+    }
 
     if (result.synthesize.length > 0) {
       await sendKeyEventsAsync(
