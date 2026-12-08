@@ -38,6 +38,8 @@ function updateRegexFeedback(): boolean {
 
 async function persist(): Promise<void> {
   if (!updateRegexFeedback()) {
+    saveStatus.textContent = "Fix invalid regex before saving.";
+    saveStatus.className = "error";
     return;
   }
   try {

@@ -127,7 +127,16 @@ export async function dispatchPrefixCommand(
     return { action: "switcher" };
   }
 
-  const activeTab = await getActiveTab(api);
+  let activeTab: SplitTab | undefined;
+  try {
+    activeTab = await getActiveTab(api);
+  } catch (err) {
+    return {
+      action: "status",
+      message: formatError("Failed to query active tab", err),
+      isError: true,
+    };
+  }
 
   if (key === "3") {
     if (!activeTab || activeTab.id === undefined) {
@@ -374,6 +383,8 @@ export async function focusSwitcherTab(
   tab: SwitcherTabItem,
   api: PopupChromeApi,
 ): Promise<void> {
-  await api.windows.update(tab.windowId, { focused: true });
+  // Activate the target tab before focusing its window so blurring the popup's
+  // host window cannot tear down the popup before tabs.update runs.
   await api.tabs.update(tab.id, { active: true });
+  await api.windows.update(tab.windowId, { focused: true });
 }

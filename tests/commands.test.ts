@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { openPrefixPopup } from "../src/background/prefix";
 import {
   type NormalWindow,
   type PopupChromeApi,
@@ -243,6 +244,17 @@ describe("dispatchPrefixCommand", () => {
       expect(res).toEqual({ action: "switcher" });
     });
   });
+
+  it("returns error status when querying active tab rejects", async () => {
+    const api = createMockApi();
+    vi.mocked(api.tabs.query).mockRejectedValueOnce(new Error("Query failed"));
+    const res = await dispatchPrefixCommand("3", api);
+    expect(res.action).toBe("status");
+    if (res.action === "status") {
+      expect(res.isError).toBe(true);
+      expect(res.message).toContain("Query failed");
+    }
+  });
 });
 
 describe("tab switcher helpers", () => {
@@ -285,13 +297,38 @@ describe("tab switcher helpers", () => {
     expect(moveSelection(0, 1, 0)).toBe(-1);
   });
 
-  it("focuses window and activates tab", async () => {
+  it("activates tab before focusing window so popup blur cannot drop tabs.update", async () => {
     const api = createMockApi();
+    const callOrder: string[] = [];
+    vi.mocked(api.tabs.update).mockImplementation(async (tabId, props) => {
+      callOrder.push("tabs.update");
+      return { id: tabId, ...props };
+    });
+    vi.mocked(api.windows.update).mockImplementation(async (windowId, info) => {
+      callOrder.push("windows.update");
+      return { id: windowId, ...info };
+    });
+
     await focusSwitcherTab(
       { id: 42, windowId: 7, title: "Test", url: "https://example.com", host: "example.com", active: false },
       api,
     );
-    expect(api.windows.update).toHaveBeenCalledWith(7, { focused: true });
     expect(api.tabs.update).toHaveBeenCalledWith(42, { active: true });
+    expect(api.windows.update).toHaveBeenCalledWith(7, { focused: true });
+    expect(callOrder).toEqual(["tabs.update", "windows.update"]);
+  });
+});
+
+describe("openPrefixPopup", () => {
+  it("catches rejected openPopup promises and synchronous throws", async () => {
+    const warn = vi.fn();
+    openPrefixPopup(() => Promise.reject(new Error("No active window")), warn);
+    await Promise.resolve();
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    openPrefixPopup(() => {
+      throw new Error("Sync failure");
+    }, warn);
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });

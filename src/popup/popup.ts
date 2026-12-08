@@ -85,32 +85,36 @@ async function enterSwitcherMode(): Promise<void> {
   clearStatus();
   commandView.classList.add("hidden");
   switcherView.classList.remove("hidden");
+  filterInput.focus();
 
   try {
     allTabs = await listNormalTabs(api);
-    filteredTabs = allTabs;
+    filteredTabs = filterTabs(allTabs, filterInput.value);
     selectedIndex = filteredTabs.length > 0 ? 0 : -1;
     renderTabList();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     showStatus(`Failed to list tabs: ${msg}`, true);
   }
-
-  filterInput.focus();
 }
 
 async function runCommand(key: string): Promise<void> {
   clearStatus();
-  const result = await dispatchPrefixCommand(key, api);
-  if (result.action === "close") {
-    window.close();
-    return;
+  try {
+    const result = await dispatchPrefixCommand(key, api);
+    if (result.action === "close") {
+      window.close();
+      return;
+    }
+    if (result.action === "switcher") {
+      await enterSwitcherMode();
+      return;
+    }
+    showStatus(result.message, result.isError);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    showStatus(`Command failed: ${msg}`, true);
   }
-  if (result.action === "switcher") {
-    await enterSwitcherMode();
-    return;
-  }
-  showStatus(result.message, result.isError);
 }
 
 function isQuitShortcut(e: KeyboardEvent): boolean {
@@ -132,7 +136,7 @@ document.addEventListener("keydown", (e) => {
   }
 
   if (mode === "command") {
-    if (!e.ctrlKey && !e.altKey && e.key.length === 1) {
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1) {
       e.preventDefault();
       void runCommand(e.key);
     }
