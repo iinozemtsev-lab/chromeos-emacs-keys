@@ -201,4 +201,122 @@ describe("KeymapEngine", () => {
     );
     expect(bypassed).toEqual({ handled: false, synthesize: [] });
   });
+
+  it("handles real ChromeOS us(dvorak-alt-intl) double-Dvorak Ctrl events via physical code", () => {
+    const engine = new KeymapEngine();
+
+    // C-f arrives as { key: "u", code: "KeyY", ctrlKey: true } -> <right>
+    const cf = engine.handleKeyEvent(
+      { type: "keydown", key: "u", code: "KeyY", ctrlKey: true },
+      { isBypassed: false, activeContextId: 1, now: 1000 },
+    );
+    expect(cf.handled).toBe(true);
+    expect(cf.synthesize[0]).toMatchObject({ type: "keydown", key: "ArrowRight", code: "ArrowRight" });
+    // Keyup pairs by physical code even if Ctrl is released and key changes to "f".
+    expect(
+      engine.handleKeyEvent(
+        { type: "keyup", key: "f", code: "KeyY", ctrlKey: false },
+        { isBypassed: false, activeContextId: 1, now: 1010 },
+      ),
+    ).toEqual({ handled: true, synthesize: [] });
+
+    // C-v arrives as { key: "k", code: "Period", ctrlKey: true } -> must NOT match C-k.
+    const cv = engine.handleKeyEvent(
+      { type: "keydown", key: "k", code: "Period", ctrlKey: true },
+      { isBypassed: false, activeContextId: 1, now: 1020 },
+    );
+    expect(cv).toEqual({ handled: false, synthesize: [] });
+
+    // C-y arrives as { key: "f", code: "KeyT", ctrlKey: true } -> synthesizes C-v with code: "Period".
+    const cy = engine.handleKeyEvent(
+      { type: "keydown", key: "f", code: "KeyT", ctrlKey: true },
+      { isBypassed: false, activeContextId: 1, now: 1030 },
+    );
+    expect(cy.handled).toBe(true);
+    expect(cy.synthesize[0]).toMatchObject({
+      type: "keydown",
+      key: "v",
+      code: "Period",
+      ctrlKey: true,
+    });
+
+    // C-S-x arrives as { key: "Q", code: "KeyB", ctrlKey: true, shiftKey: true } -> prefix-popup.
+    const csx = engine.handleKeyEvent(
+      { type: "keydown", key: "Q", code: "KeyB", ctrlKey: true, shiftKey: true },
+      { isBypassed: false, activeContextId: 0, now: 1040 },
+    );
+    expect(csx).toEqual({ handled: true, synthesize: [], action: "prefix-popup" });
+
+    // C-k (code: "KeyV") synthesizes S-<end> C-x with code: "KeyB" for C-x.
+    const ck = engine.handleKeyEvent(
+      { type: "keydown", key: "t", code: "KeyV", ctrlKey: true },
+      { isBypassed: false, activeContextId: 1, now: 1050 },
+    );
+    expect(ck.handled).toBe(true);
+    expect(ck.synthesize).toHaveLength(4);
+    expect(ck.synthesize[0]).toMatchObject({ type: "keydown", key: "End", code: "End", shiftKey: true });
+    expect(ck.synthesize[2]).toMatchObject({ type: "keydown", key: "x", code: "KeyB", ctrlKey: true });
+  });
+
+  it("suppresses re-injected synthetic events by code even when ChromeOS mutates key", () => {
+    const engine = new KeymapEngine();
+
+    // C-a -> <home> (code: "Home")
+    const ca = engine.handleKeyEvent(
+      { type: "keydown", key: "a", code: "KeyA", ctrlKey: true },
+      { isBypassed: false, activeContextId: 1, now: 2000 },
+    );
+    expect(ca.handled).toBe(true);
+    // Re-injected Home arrives with key: "\x00" / "^@" and code: "Home"
+    expect(
+      engine.handleKeyEvent(
+        { type: "keydown", key: "\x00", code: "Home" },
+        { isBypassed: false, activeContextId: 1, now: 2005 },
+      ),
+    ).toEqual({ handled: false, synthesize: [] });
+    expect(
+      engine.handleKeyEvent(
+        { type: "keyup", key: "\x00", code: "Home" },
+        { isBypassed: false, activeContextId: 1, now: 2006 },
+      ),
+    ).toEqual({ handled: false, synthesize: [] });
+
+    // M-f -> C-<right> (code: "ArrowRight")
+    const mf = engine.handleKeyEvent(
+      { type: "keydown", key: "f", code: "KeyY", altKey: true },
+      { isBypassed: false, activeContextId: 1, now: 2010 },
+    );
+    expect(mf.handled).toBe(true);
+    expect(
+      engine.handleKeyEvent(
+        { type: "keydown", key: "Right", code: "ArrowRight", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 2015 },
+      ),
+    ).toEqual({ handled: false, synthesize: [] });
+    expect(
+      engine.handleKeyEvent(
+        { type: "keyup", key: "Right", code: "ArrowRight", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 2016 },
+      ),
+    ).toEqual({ handled: false, synthesize: [] });
+
+    // C-w (code: "Comma") -> C-x (code: "KeyB")
+    const cw = engine.handleKeyEvent(
+      { type: "keydown", key: "w", code: "Comma", ctrlKey: true },
+      { isBypassed: false, activeContextId: 1, now: 2020 },
+    );
+    expect(cw.handled).toBe(true);
+    expect(
+      engine.handleKeyEvent(
+        { type: "keydown", key: "q", code: "KeyB", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 2025 },
+      ),
+    ).toEqual({ handled: false, synthesize: [] });
+    expect(
+      engine.handleKeyEvent(
+        { type: "keyup", key: "q", code: "KeyB", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 2026 },
+      ),
+    ).toEqual({ handled: false, synthesize: [] });
+  });
 });
