@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Run TypeScript tests
+        run: npm test
+
+      - name: Build unpacked extension
+        run: npm run build
+
+      - name: Verify manifest hygiene
+        run: |
+          python3 -c '
+          import json, sys
+          with open("dist/manifest.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          if "key" in data:
+              sys.exit("Error: dist/manifest.json must not contain a key field")
+          print("dist/manifest.json hygiene check passed")
+          '
+
+      - name: Run Python tests
+        run: python3 -m unittest discover -s tests -p '*_test.py'
