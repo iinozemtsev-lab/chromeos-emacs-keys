@@ -49,6 +49,53 @@ const SPECIAL_EVENT_KEY_TO_TOKEN: Record<string, string> = {
 };
 
 /**
+ * Bidirectional US-QWERTY physical `code` -> US-Dvorak logical character map
+ * covering all 33 letter and punctuation keys.
+ */
+export const PHYSICAL_CODE_TO_DVORAK: Record<string, string> = {
+  // Top row
+  KeyQ: "'",
+  KeyW: ",",
+  KeyE: ".",
+  KeyR: "p",
+  KeyT: "y",
+  KeyY: "f",
+  KeyU: "g",
+  KeyI: "c",
+  KeyO: "r",
+  KeyP: "l",
+  BracketLeft: "/",
+  BracketRight: "=",
+  // Home row
+  KeyA: "a",
+  KeyS: "o",
+  KeyD: "e",
+  KeyF: "u",
+  KeyG: "i",
+  KeyH: "d",
+  KeyJ: "h",
+  KeyK: "t",
+  KeyL: "n",
+  Semicolon: "s",
+  Quote: "-",
+  // Bottom row
+  KeyZ: ";",
+  KeyX: "q",
+  KeyC: "j",
+  KeyV: "k",
+  KeyB: "x",
+  KeyN: "b",
+  KeyM: "m",
+  Comma: "w",
+  Period: "v",
+  Slash: "z",
+};
+
+export const DVORAK_TO_PHYSICAL_CODE: Record<string, string> = Object.fromEntries(
+  Object.entries(PHYSICAL_CODE_TO_DVORAK).map(([code, ch]) => [ch, code]),
+);
+
+/**
  * Parse a single Emacs-style chord token (e.g. `C-d`, `M-C-f`, `S-C-<right>`, `RET`).
  * Modifiers `C-`, `M-`, `S-` are order-independent.
  */
@@ -124,9 +171,12 @@ export function resolveKeySpec(keyToken: string): KeySpec {
   }
   if (keyToken.length === 1 && /^[a-z]$/.test(keyToken)) {
     const upper = keyToken.toUpperCase();
+    const code = Object.hasOwn(DVORAK_TO_PHYSICAL_CODE, keyToken)
+      ? DVORAK_TO_PHYSICAL_CODE[keyToken]
+      : `Key${upper}`;
     return {
       key: keyToken,
-      code: `Key${upper}`,
+      code,
       keyCode: upper.charCodeAt(0),
     };
   }
@@ -169,12 +219,30 @@ export function normalizeEventKey(eventKey: string): string {
 }
 
 /**
+ * Resolve an incoming ChromeOS key event to its canonical logical key token.
+ * Prefers `event.code` via `PHYSICAL_CODE_TO_DVORAK` to bypass ChromeOS's
+ * double-Dvorak `Ctrl` bug on `event.key`, falling back to `normalizeEventKey`.
+ */
+export function resolveLogicalKey(event: { key: string; code?: string }): string {
+  if (event.code && Object.hasOwn(PHYSICAL_CODE_TO_DVORAK, event.code)) {
+    return PHYSICAL_CODE_TO_DVORAK[event.code];
+  }
+  return normalizeEventKey(event.key);
+}
+
+/**
  * Check whether an incoming event's modifiers and key match a parsed `KeyChord`,
  * including Dvorak Shift normalization for `M-S-,` (`<`) and `M-S-.` (`>`).
  */
 export function matchesChord(
   chord: KeyChord,
-  event: { key: string; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean },
+  event: {
+    key: string;
+    code?: string;
+    ctrlKey?: boolean;
+    altKey?: boolean;
+    shiftKey?: boolean;
+  },
 ): boolean {
   if (
     Boolean(event.ctrlKey) !== chord.ctrl ||
@@ -184,7 +252,7 @@ export function matchesChord(
     return false;
   }
 
-  const normalized = normalizeEventKey(event.key);
+  const normalized = resolveLogicalKey(event);
   if (normalized === chord.key) {
     return true;
   }

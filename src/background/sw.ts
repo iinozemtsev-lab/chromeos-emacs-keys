@@ -121,7 +121,9 @@ function sendKeyEventsAsync(
 ): Promise<void> {
   return new Promise((resolve) => {
     chrome.input.ime.sendKeyEvents({ contextID, keyData }, () => {
-      void chrome.runtime.lastError;
+      if (chrome.runtime.lastError) {
+        console.warn("sendKeyEvents failed:", chrome.runtime.lastError.message);
+      }
       resolve();
     });
   });
@@ -147,6 +149,7 @@ async function processKeyEvent(
       {
         type: keyData.type === "keyup" ? "keyup" : "keydown",
         key: keyData.key ?? "",
+        code: keyData.code,
         ctrlKey: keyData.ctrlKey,
         altKey: keyData.altKey,
         shiftKey: keyData.shiftKey,

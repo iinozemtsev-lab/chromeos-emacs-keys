@@ -2,11 +2,15 @@
 
 System-wide ChromeOS Manifest V3 IME extension providing Emacs keybindings on `us(dvorak-alt-intl)`.
 
-## Features (Wave 1)
+## Features (v0.1)
 
-- **22 Emacs bindings** on `us(dvorak-alt-intl)` (`C-d`, `C-h`, `M-d`, `C-a`, `C-e`, `C-f`, `C-b`, `M-f`, `M-b`, `C-p`, `C-n`, `C-k`, `C-y`, `C-w`, `M-w`, `C-/`, `C-g`, `M-S-,`, `M-S-.`, `C-m`, `M-C-f`, `M-C-a`).
-- **Context-aware**: skips text-editing translations when no text input is focused (`contextID === 0`), while preserving browser shortcuts (`M-C-f` -> `C-f`, `M-C-a` -> `C-a`).
-- **Configurable bypass**: window-title regex (`bypassTitleRegex`) and non-browser window bypass (`bypassNonBrowser`, default `true` for Crostini/Linux apps).
+- **22 Emacs bindings** on `us(dvorak-alt-intl)` (`C-d`, `C-h`, `M-d`, `C-a`, `C-e`, `C-f`, `C-b`, `M-f`, `M-b`, `C-p`, `C-n`, `C-k`, `C-y`, `C-w`, `M-w`, `C-/`, `C-g`, `M-S-,`, `M-S-.`, `C-m`, `M-C-f`, `M-C-a`), using physical US-QWERTY `code` <-> US-Dvorak mapping to bypass ChromeOS's double-Dvorak `Ctrl` bug.
+- **`C-S-x` prefix popup**:
+  - **Native Split View**: `3` (split tab), `1` (unsplit, keep this pane), `0` (unsplit, keep other pane), `o` (other pane / next browser window).
+  - **Filterable tab switcher (`b`)**: filter open browser tabs by title or host (`C-n`/`C-p`, `Enter`, `C-g`).
+  - **Close active tab (`k`)**.
+- **Context-aware**: skips text-editing translations when no text input is focused (`contextID === 0`), while preserving browser shortcuts (`M-C-f` -> `C-f`, `M-C-a` -> `C-a`) and `C-S-x`.
+- **Options UI & configurable bypass**: configure window-title regex (`bypassTitleRegex`, case-insensitive) and non-browser / Crostini window auto-bypass (`bypassNonBrowser`, default `true`) via the extension Options page.
 - **MV3 service worker keepalive**: 20s `getPlatformInfo()` heartbeat + 1-minute `chrome.alarms` watchdog while the IME is active.
 
 ## Local Build

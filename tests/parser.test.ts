@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  DVORAK_TO_PHYSICAL_CODE,
+  PHYSICAL_CODE_TO_DVORAK,
   matchesChord,
   parseChord,
   parseSequence,
+  resolveKeySpec,
+  resolveLogicalKey,
   synthesizeSequence,
 } from "../src/keymap/parser";
 
@@ -72,7 +76,7 @@ describe("parseSequence & synthesizeSequence", () => {
       {
         type: "keydown",
         key: "x",
-        code: "KeyX",
+        code: "KeyB",
         keyCode: 88,
         ctrlKey: true,
         altKey: false,
@@ -81,7 +85,7 @@ describe("parseSequence & synthesizeSequence", () => {
       {
         type: "keyup",
         key: "x",
-        code: "KeyX",
+        code: "KeyB",
         keyCode: 88,
         ctrlKey: true,
         altKey: false,
@@ -126,5 +130,54 @@ describe("matchesChord Dvorak Shift normalization", () => {
     expect(matchesChord(chord, { key: ".", altKey: true, shiftKey: true })).toBe(true);
     expect(matchesChord(chord, { key: ">", altKey: true, shiftKey: true })).toBe(true);
     expect(matchesChord(chord, { key: ".", altKey: true, shiftKey: false })).toBe(false);
+  });
+
+  it("matches M-S-, and M-S-. via physical code KeyW and KeyE", () => {
+    expect(
+      matchesChord(parseChord("M-S-,"), {
+        key: "<",
+        code: "KeyW",
+        altKey: true,
+        shiftKey: true,
+      }),
+    ).toBe(true);
+    expect(
+      matchesChord(parseChord("M-S-."), {
+        key: ">",
+        code: "KeyE",
+        altKey: true,
+        shiftKey: true,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("Dvorak physical code mapping", () => {
+  it("provides a 33-key 1-to-1 bijection between physical codes and Dvorak chars", () => {
+    const entries = Object.entries(PHYSICAL_CODE_TO_DVORAK);
+    expect(entries).toHaveLength(33);
+    expect(Object.keys(DVORAK_TO_PHYSICAL_CODE)).toHaveLength(33);
+    for (const [code, ch] of entries) {
+      expect(DVORAK_TO_PHYSICAL_CODE[ch]).toBe(code);
+    }
+  });
+
+  it("resolves incoming ChromeOS double-Dvorak Ctrl events by physical code", () => {
+    expect(resolveLogicalKey({ key: "u", code: "KeyY" })).toBe("f");
+    expect(resolveLogicalKey({ key: "k", code: "Period" })).toBe("v");
+    expect(resolveLogicalKey({ key: "f", code: "KeyT" })).toBe("y");
+    expect(resolveLogicalKey({ key: "Q", code: "KeyB" })).toBe("x");
+    // Falls back to normalizeEventKey for special keys or missing code.
+    expect(resolveLogicalKey({ key: "ArrowRight", code: "ArrowRight" })).toBe("<right>");
+    expect(resolveLogicalKey({ key: "f" })).toBe("f");
+  });
+
+  it("synthesizes Dvorak physical codes for outgoing character tokens", () => {
+    expect(resolveKeySpec("x")).toEqual({ key: "x", code: "KeyB", keyCode: 88 });
+    expect(resolveKeySpec("v")).toEqual({ key: "v", code: "Period", keyCode: 86 });
+    expect(resolveKeySpec("c")).toEqual({ key: "c", code: "KeyI", keyCode: 67 });
+    expect(resolveKeySpec("z")).toEqual({ key: "z", code: "Slash", keyCode: 90 });
+    expect(resolveKeySpec("f")).toEqual({ key: "f", code: "KeyY", keyCode: 70 });
+    expect(resolveKeySpec("a")).toEqual({ key: "a", code: "KeyA", keyCode: 65 });
   });
 });
