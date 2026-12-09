@@ -148,6 +148,30 @@ describe("KeymapEngine", () => {
     expect(selectAllRes.synthesize[0]).toMatchObject({ key: "a", ctrlKey: true });
   });
 
+  it("translates C-g (KeyU) to <escape> even when activeContextId === 0 and respects isBypassed", () => {
+    const engine = new KeymapEngine();
+    const down = engine.handleKeyEvent(
+      { type: "keydown", key: "g", code: "KeyU", ctrlKey: true },
+      { isBypassed: false, activeContextId: 0, now: 1000 },
+    );
+    expect(down.handled).toBe(true);
+    expect(down.synthesize).toHaveLength(2);
+    expect(down.synthesize[0]).toMatchObject({ type: "keydown", key: "Escape", code: "Escape", keyCode: 27 });
+    expect(down.synthesize[1]).toMatchObject({ type: "keyup", key: "Escape", code: "Escape", keyCode: 27 });
+
+    const up = engine.handleKeyEvent(
+      { type: "keyup", key: "g", code: "KeyU", ctrlKey: false },
+      { isBypassed: false, activeContextId: 0, now: 1010 },
+    );
+    expect(up).toEqual({ handled: true, synthesize: [] });
+
+    const bypassed = engine.handleKeyEvent(
+      { type: "keydown", key: "g", code: "KeyU", ctrlKey: true },
+      { isBypassed: true, activeContextId: 0, now: 1020 },
+    );
+    expect(bypassed).toEqual({ handled: false, synthesize: [] });
+  });
+
   it("passes all non-synthetic events through when isBypassed is true", () => {
     const engine = new KeymapEngine();
     expect(

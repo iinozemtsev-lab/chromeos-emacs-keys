@@ -10,6 +10,7 @@ import {
   normalizeStorageConfig,
   parseBypassUrlPatterns,
 } from "../shared/storage";
+import { resolveNonBrowserBypass } from "./bypass";
 import { KeepaliveManager } from "./keepalive";
 import { openPrefixPopup } from "./prefix";
 
@@ -27,6 +28,8 @@ let isBypassed = false;
 let activeContextId = 0;
 let activeEngineID: string | null = null;
 let bypassRefreshGen = 0;
+let openPopupCount = 0;
+let popupDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 let initPromise: Promise<void> | null = null;
 let eventQueue: Promise<void> = Promise.resolve();
@@ -57,7 +60,11 @@ async function refreshBypassState(): Promise<void> {
       win.id === undefined ||
       win.id === chrome.windows.WINDOW_ID_NONE
     ) {
-      isBypassed = config.bypassNonBrowser;
+      isBypassed = resolveNonBrowserBypass(
+        isBypassed,
+        openPopupCount > 0,
+        config.bypassNonBrowser,
+      );
       return;
     }
 
@@ -269,6 +276,36 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       await refreshBypassState();
     });
   }
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "popup") {
+    return;
+  }
+  openPopupCount += 1;
+  if (popupDisconnectTimer !== null) {
+    clearTimeout(popupDisconnectTimer);
+    popupDisconnectTimer = null;
+  }
+
+  port.onDisconnect.addListener(() => {
+    openPopupCount = Math.max(0, openPopupCount - 1);
+    enqueueWork(async () => {
+      await ensureInitialized();
+      await refreshBypassState();
+    });
+
+    if (popupDisconnectTimer !== null) {
+      clearTimeout(popupDisconnectTimer);
+    }
+    popupDisconnectTimer = setTimeout(() => {
+      popupDisconnectTimer = null;
+      enqueueWork(async () => {
+        await ensureInitialized();
+        await refreshBypassState();
+      });
+    }, 150);
+  });
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
