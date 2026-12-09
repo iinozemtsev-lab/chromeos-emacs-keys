@@ -23,7 +23,12 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   { name: "kill-region", match: "C-w", translate: "C-x" },
   { name: "kill-ring-save", match: "M-w", translate: "C-c" },
   { name: "undo", match: "C-/", translate: "C-z" },
-  { name: "keyboard-quit", match: "C-g", translate: "<escape>" },
+  {
+    name: "keyboard-quit",
+    match: "C-g",
+    translate: "<escape>",
+    allowWithoutContext: true,
+  },
   { name: "beginning-of-buffer", match: "M-S-,", translate: "C-a <left>" },
   { name: "end-of-buffer", match: "M-S-.", translate: "C-a <right>" },
   { name: "newline", match: "C-m", translate: "RET" },

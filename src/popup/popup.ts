@@ -11,6 +11,14 @@ import {
 const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
 
 const api = getDefaultPopupApi();
+const popupPort = (() => {
+  try {
+    return chrome.runtime.connect({ name: "popup" });
+  } catch {
+    return null;
+  }
+})();
+void popupPort;
 const commandView = document.getElementById("command-view")!;
 const switcherView = document.getElementById("switcher-view")!;
 const filterInput = document.getElementById("filter-input") as HTMLInputElement;
