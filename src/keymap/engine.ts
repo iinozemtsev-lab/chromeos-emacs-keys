@@ -29,7 +29,6 @@ export interface EngineState {
 export interface EngineResult {
   handled: boolean;
   synthesize: SynthesizedKeyEvent[];
-  action?: "prefix-popup";
 }
 
 interface CompiledBinding {
@@ -61,7 +60,7 @@ export class KeymapEngine {
     this.compiled = bindings.map((binding) => ({
       binding,
       matchChord: parseChord(binding.match),
-      translateSequence: binding.translate ? parseSequence(binding.translate) : [],
+      translateSequence: parseSequence(binding.translate),
     }));
   }
 
@@ -114,23 +113,13 @@ export class KeymapEngine {
         continue;
       }
 
-      const allowWithoutContext =
-        Boolean(entry.binding.allowWithoutContext) ||
-        entry.binding.action === "prefix-popup";
+      const allowWithoutContext = Boolean(entry.binding.allowWithoutContext);
 
       if (state.activeContextId === 0 && !allowWithoutContext) {
         return { handled: false, synthesize: [] };
       }
 
       this.recordConsumedKey(event.code, normalizedKey);
-
-      if (entry.binding.action === "prefix-popup") {
-        return {
-          handled: true,
-          synthesize: [],
-          action: "prefix-popup",
-        };
-      }
 
       const synthesize = synthesizeSequence(entry.translateSequence);
       for (const synth of synthesize) {

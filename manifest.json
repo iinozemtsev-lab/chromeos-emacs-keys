@@ -12,6 +12,14 @@
     "default_title": "Emacs Keys",
     "default_popup": "popup.html"
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+X"
+      },
+      "description": "Open Emacs prefix popup"
+    }
+  },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": false

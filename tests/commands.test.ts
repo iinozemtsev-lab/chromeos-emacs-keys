@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { openPrefixPopup } from "../src/background/prefix";
 import {
   type NormalWindow,
   type PopupChromeApi,
@@ -316,19 +315,5 @@ describe("tab switcher helpers", () => {
     expect(api.tabs.update).toHaveBeenCalledWith(42, { active: true });
     expect(api.windows.update).toHaveBeenCalledWith(7, { focused: true });
     expect(callOrder).toEqual(["tabs.update", "windows.update"]);
-  });
-});
-
-describe("openPrefixPopup", () => {
-  it("catches rejected openPopup promises and synchronous throws", async () => {
-    const warn = vi.fn();
-    openPrefixPopup(() => Promise.reject(new Error("No active window")), warn);
-    await Promise.resolve();
-    expect(warn).toHaveBeenCalledTimes(1);
-
-    openPrefixPopup(() => {
-      throw new Error("Sync failure");
-    }, warn);
-    expect(warn).toHaveBeenCalledTimes(2);
   });
 });

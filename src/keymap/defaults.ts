@@ -1,8 +1,7 @@
 export interface KeyBinding {
   name: string;
   match: string;
-  translate?: string;
-  action?: "prefix-popup";
+  translate: string;
   allowWithoutContext?: boolean;
 }
 
@@ -43,10 +42,5 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     match: "M-C-a",
     translate: "C-a",
     allowWithoutContext: true,
-  },
-  {
-    name: "prefix-command",
-    match: "C-S-x",
-    action: "prefix-popup",
   },
 ];
