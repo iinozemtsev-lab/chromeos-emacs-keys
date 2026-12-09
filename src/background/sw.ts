@@ -1,12 +1,14 @@
 import { KeymapEngine } from "../keymap/engine";
 import {
   CONFIG_STORAGE_KEY,
+  type CompiledBypassPattern,
   DEFAULT_STORAGE_CONFIG,
   SESSION_STATE_KEY,
   type StorageConfig,
-  compileBypassRegex,
   loadStorageConfig,
+  matchBypassUrl,
   normalizeStorageConfig,
+  parseBypassUrlPatterns,
 } from "../shared/storage";
 import { KeepaliveManager } from "./keepalive";
 import { openPrefixPopup } from "./prefix";
@@ -20,7 +22,7 @@ const engine = new KeymapEngine();
 const keepalive = new KeepaliveManager();
 
 let config: StorageConfig = { ...DEFAULT_STORAGE_CONFIG };
-let bypassRegex: RegExp | null = null;
+let bypassPatterns: CompiledBypassPattern[] = [];
 let isBypassed = false;
 let activeContextId = 0;
 let activeEngineID: string | null = null;
@@ -31,7 +33,7 @@ let eventQueue: Promise<void> = Promise.resolve();
 
 function applyConfig(next: StorageConfig): void {
   config = next;
-  bypassRegex = compileBypassRegex(next.bypassTitleRegex);
+  bypassPatterns = parseBypassUrlPatterns(next.bypassUrlPatterns).patterns;
 }
 
 async function persistSessionState(): Promise<void> {
@@ -68,8 +70,8 @@ async function refreshBypassState(): Promise<void> {
       activeTab = tabs[0];
     }
 
-    const title = activeTab?.title ?? "";
-    isBypassed = bypassRegex ? bypassRegex.test(title) : false;
+    const url = activeTab?.url ?? "";
+    isBypassed = matchBypassUrl(url, bypassPatterns) !== null;
   } catch {
     if (gen === bypassRefreshGen) {
       isBypassed = false;
@@ -244,7 +246,7 @@ chrome.tabs.onActivated.addListener(() => {
 });
 
 chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
-  if (changeInfo.title !== undefined && tab.active) {
+  if (changeInfo.url !== undefined && tab.active) {
     enqueueWork(async () => {
       await ensureInitialized();
       await refreshBypassState();

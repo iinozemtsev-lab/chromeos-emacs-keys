@@ -1,50 +1,79 @@
 import {
   loadStorageConfig,
+  matchBypassUrl,
+  parseBypassUrlPatterns,
   saveStorageConfig,
-  validateBypassRegex,
 } from "../shared/storage";
 
 const form = document.getElementById("options-form") as HTMLFormElement;
-const regexInput = document.getElementById("bypass-regex") as HTMLInputElement;
-const regexFeedback = document.getElementById("regex-feedback")!;
+const patternsInput = document.getElementById(
+  "bypass-patterns",
+) as HTMLTextAreaElement;
+const patternsFeedback = document.getElementById("patterns-feedback")!;
+const testUrlInput = document.getElementById("test-url") as HTMLInputElement;
+const testUrlResult = document.getElementById("test-url-result")!;
 const nonBrowserCheckbox = document.getElementById(
   "bypass-non-browser",
 ) as HTMLInputElement;
 const saveBtn = document.getElementById("save-btn") as HTMLButtonElement;
 const saveStatus = document.getElementById("save-status")!;
 
-function updateRegexFeedback(): boolean {
-  const result = validateBypassRegex(regexInput.value);
-  if (result.empty) {
-    regexInput.classList.remove("invalid");
-    regexFeedback.textContent = "Disabled (empty)";
-    regexFeedback.className = "feedback";
-    saveBtn.disabled = false;
-    return true;
+function updateTestUrlResult(
+  patterns: ReturnType<typeof parseBypassUrlPatterns>["patterns"],
+): void {
+  const url = testUrlInput.value.trim();
+  if (!url) {
+    testUrlResult.textContent = "Enter a URL to test against the patterns above";
+    testUrlResult.className = "feedback";
+    return;
   }
-  if (result.valid) {
-    regexInput.classList.remove("invalid");
-    regexFeedback.textContent = "Valid regex (case-insensitive)";
-    regexFeedback.className = "feedback ok";
-    saveBtn.disabled = false;
-    return true;
+  const matched = matchBypassUrl(url, patterns);
+  if (matched) {
+    testUrlResult.textContent = `Bypassed — matched line ${matched.lineNumber}: ${matched.raw}`;
+    testUrlResult.className = "feedback ok";
+  } else {
+    testUrlResult.textContent = "Not bypassed — Emacs keys active";
+    testUrlResult.className = "feedback";
   }
-  regexInput.classList.add("invalid");
-  regexFeedback.textContent = `Invalid regex: ${result.error}`;
-  regexFeedback.className = "feedback error";
-  saveBtn.disabled = true;
-  return false;
+}
+
+function updatePatternsFeedback(): boolean {
+  const parsed = parseBypassUrlPatterns(patternsInput.value);
+  updateTestUrlResult(parsed.patterns);
+
+  if (parsed.errors.length > 0) {
+    patternsInput.classList.add("invalid");
+    patternsFeedback.textContent = parsed.errors
+      .map((err) => `Line ${err.lineNumber}: ${err.error}`)
+      .join("\n");
+    patternsFeedback.className = "feedback error";
+    saveBtn.disabled = true;
+    return false;
+  }
+
+  patternsInput.classList.remove("invalid");
+  if (parsed.patterns.length === 0) {
+    patternsFeedback.textContent =
+      "No active patterns (all browser URLs use Emacs keys)";
+    patternsFeedback.className = "feedback";
+  } else {
+    const count = parsed.patterns.length;
+    patternsFeedback.textContent = `${count} pattern${count === 1 ? "" : "s"} active (case-insensitive substring match)`;
+    patternsFeedback.className = "feedback ok";
+  }
+  saveBtn.disabled = false;
+  return true;
 }
 
 async function persist(): Promise<void> {
-  if (!updateRegexFeedback()) {
-    saveStatus.textContent = "Fix invalid regex before saving.";
+  if (!updatePatternsFeedback()) {
+    saveStatus.textContent = "Fix invalid pattern(s) before saving.";
     saveStatus.className = "error";
     return;
   }
   try {
     await saveStorageConfig({
-      bypassTitleRegex: regexInput.value,
+      bypassUrlPatterns: patternsInput.value,
       bypassNonBrowser: nonBrowserCheckbox.checked,
     });
     saveStatus.textContent = "Saved";
@@ -56,9 +85,14 @@ async function persist(): Promise<void> {
   }
 }
 
-regexInput.addEventListener("input", () => {
+patternsInput.addEventListener("input", () => {
   saveStatus.textContent = "";
-  updateRegexFeedback();
+  updatePatternsFeedback();
+});
+
+testUrlInput.addEventListener("input", () => {
+  const parsed = parseBypassUrlPatterns(patternsInput.value);
+  updateTestUrlResult(parsed.patterns);
 });
 
 nonBrowserCheckbox.addEventListener("change", () => {
@@ -74,9 +108,9 @@ form.addEventListener("submit", (e) => {
 async function init(): Promise<void> {
   try {
     const config = await loadStorageConfig();
-    regexInput.value = config.bypassTitleRegex;
+    patternsInput.value = config.bypassUrlPatterns;
     nonBrowserCheckbox.checked = config.bypassNonBrowser;
-    updateRegexFeedback();
+    updatePatternsFeedback();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     saveStatus.textContent = `Load failed: ${msg}`;

@@ -1,5 +1,12 @@
+export const DEFAULT_BYPASS_URL_PATTERNS = [
+  "# VS Code web / tunnels",
+  "vscode\\.dev",
+  "# GitHub Codespaces",
+  "[a-z0-9-]+\\.github\\.dev",
+].join("\n");
+
 export interface StorageConfig {
-  bypassTitleRegex: string;
+  bypassUrlPatterns: string;
   bypassNonBrowser: boolean;
 }
 
@@ -7,23 +14,75 @@ export const CONFIG_STORAGE_KEY = "config";
 export const SESSION_STATE_KEY = "imeSession";
 
 export const DEFAULT_STORAGE_CONFIG: StorageConfig = {
-  bypassTitleRegex: "",
+  bypassUrlPatterns: DEFAULT_BYPASS_URL_PATTERNS,
   bypassNonBrowser: true,
 };
 
+export interface CompiledBypassPattern {
+  lineNumber: number;
+  raw: string;
+  regex: RegExp;
+}
+
+export interface BypassPatternError {
+  lineNumber: number;
+  raw: string;
+  error: string;
+}
+
+export interface ParsedBypassUrlPatterns {
+  patterns: CompiledBypassPattern[];
+  errors: BypassPatternError[];
+}
+
 /**
- * Compile a user-provided bypass title regex string (case-insensitive).
- * Returns `null` for empty/whitespace-only strings or invalid regex patterns.
+ * Parse multiline bypass URL patterns (one regex per line, `#` for comments).
+ * Each non-empty, non-comment line is compiled independently with `new RegExp(trimmed, "i")`
+ * for case-insensitive substring matching.
  */
-export function compileBypassRegex(raw: string): RegExp | null {
-  if (raw.trim() === "") {
+export function parseBypassUrlPatterns(raw: string): ParsedBypassUrlPatterns {
+  const patterns: CompiledBypassPattern[] = [];
+  const errors: BypassPatternError[] = [];
+
+  const lines = raw.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const lineNumber = i + 1;
+    const trimmed = lines[i].trim();
+    if (trimmed === "" || trimmed.startsWith("#")) {
+      continue;
+    }
+    try {
+      const regex = new RegExp(trimmed, "i");
+      patterns.push({ lineNumber, raw: trimmed, regex });
+    } catch (err) {
+      errors.push({
+        lineNumber,
+        raw: trimmed,
+        error: err instanceof Error ? err.message : "Invalid regular expression",
+      });
+    }
+  }
+
+  return { patterns, errors };
+}
+
+/**
+ * Match a URL against compiled bypass patterns in order, returning the first
+ * matching pattern or `null` if `url` is empty or no pattern matches.
+ */
+export function matchBypassUrl(
+  url: string,
+  patterns: CompiledBypassPattern[],
+): CompiledBypassPattern | null {
+  if (!url) {
     return null;
   }
-  try {
-    return new RegExp(raw, "i");
-  } catch {
-    return null;
+  for (const pattern of patterns) {
+    if (pattern.regex.test(url)) {
+      return pattern;
+    }
   }
+  return null;
 }
 
 export function normalizeStorageConfig(raw: unknown): StorageConfig {
@@ -32,41 +91,15 @@ export function normalizeStorageConfig(raw: unknown): StorageConfig {
   }
   const obj = raw as Record<string, unknown>;
   return {
-    bypassTitleRegex:
-      typeof obj.bypassTitleRegex === "string"
-        ? obj.bypassTitleRegex
-        : DEFAULT_STORAGE_CONFIG.bypassTitleRegex,
+    bypassUrlPatterns:
+      typeof obj.bypassUrlPatterns === "string"
+        ? obj.bypassUrlPatterns
+        : DEFAULT_STORAGE_CONFIG.bypassUrlPatterns,
     bypassNonBrowser:
       typeof obj.bypassNonBrowser === "boolean"
         ? obj.bypassNonBrowser
         : DEFAULT_STORAGE_CONFIG.bypassNonBrowser,
   };
-}
-
-export interface RegexValidationResult {
-  valid: boolean;
-  empty: boolean;
-  error?: string;
-}
-
-/**
- * Validate a user-provided bypass title regex string (case-insensitive).
- * Empty/whitespace-only strings are valid and mean the regex is disabled.
- */
-export function validateBypassRegex(raw: string): RegexValidationResult {
-  if (raw.trim() === "") {
-    return { valid: true, empty: true };
-  }
-  try {
-    new RegExp(raw, "i");
-    return { valid: true, empty: false };
-  } catch (err) {
-    return {
-      valid: false,
-      empty: false,
-      error: err instanceof Error ? err.message : "Invalid regular expression",
-    };
-  }
 }
 
 export async function loadStorageConfig(): Promise<StorageConfig> {
