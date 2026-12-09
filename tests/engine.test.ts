@@ -3,8 +3,8 @@ import { DEFAULT_BINDINGS } from "../src/keymap/defaults";
 import { KeymapEngine, SYNTHETIC_TTL_MS } from "../src/keymap/engine";
 
 describe("KeymapEngine", () => {
-  it("contains all 23 default bindings", () => {
-    expect(DEFAULT_BINDINGS).toHaveLength(23);
+  it("contains all 22 default bindings", () => {
+    expect(DEFAULT_BINDINGS).toHaveLength(22);
   });
 
   it("translates C-d to <delete> and pairs keydown/keyup suppression", () => {
@@ -205,25 +205,21 @@ describe("KeymapEngine", () => {
     expect(nextUp).toEqual({ handled: false, synthesize: [] });
   });
 
-  it("triggers C-S-x prefix-popup even when activeContextId === 0 and respects isBypassed", () => {
+  it("does not intercept C-S-x so Chrome _execute_action handles it globally", () => {
     const engine = new KeymapEngine();
-    const res = engine.handleKeyEvent(
-      { type: "keydown", key: "X", ctrlKey: true, shiftKey: true },
-      { isBypassed: false, activeContextId: 0, now: 1000 },
-    );
-    expect(res).toEqual({ handled: true, synthesize: [], action: "prefix-popup" });
+    for (const activeContextId of [0, 1]) {
+      const res = engine.handleKeyEvent(
+        { type: "keydown", key: "X", ctrlKey: true, shiftKey: true },
+        { isBypassed: false, activeContextId, now: 1000 },
+      );
+      expect(res).toEqual({ handled: false, synthesize: [] });
 
-    const up = engine.handleKeyEvent(
-      { type: "keyup", key: "x", ctrlKey: true, shiftKey: true },
-      { isBypassed: false, activeContextId: 0, now: 1010 },
-    );
-    expect(up).toEqual({ handled: true, synthesize: [] });
-
-    const bypassed = engine.handleKeyEvent(
-      { type: "keydown", key: "X", ctrlKey: true, shiftKey: true },
-      { isBypassed: true, activeContextId: 1, now: 1020 },
-    );
-    expect(bypassed).toEqual({ handled: false, synthesize: [] });
+      const up = engine.handleKeyEvent(
+        { type: "keyup", key: "x", ctrlKey: true, shiftKey: true },
+        { isBypassed: false, activeContextId, now: 1010 },
+      );
+      expect(up).toEqual({ handled: false, synthesize: [] });
+    }
   });
 
   it("handles real ChromeOS us(dvorak-alt-intl) double-Dvorak Ctrl events via physical code", () => {
@@ -264,12 +260,12 @@ describe("KeymapEngine", () => {
       ctrlKey: true,
     });
 
-    // C-S-x arrives as { key: "Q", code: "KeyB", ctrlKey: true, shiftKey: true } -> prefix-popup.
+    // C-S-x arrives as { key: "Q", code: "KeyB", ctrlKey: true, shiftKey: true } -> passed through for Chrome _execute_action.
     const csx = engine.handleKeyEvent(
       { type: "keydown", key: "Q", code: "KeyB", ctrlKey: true, shiftKey: true },
       { isBypassed: false, activeContextId: 0, now: 1040 },
     );
-    expect(csx).toEqual({ handled: true, synthesize: [], action: "prefix-popup" });
+    expect(csx).toEqual({ handled: false, synthesize: [] });
 
     // C-k (code: "KeyV") synthesizes S-<end> C-x with code: "KeyB" for C-x.
     const ck = engine.handleKeyEvent(

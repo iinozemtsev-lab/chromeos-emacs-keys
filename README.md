@@ -5,11 +5,11 @@ System-wide ChromeOS Manifest V3 IME extension providing Emacs keybindings on `u
 ## Features (v0.1)
 
 - **22 Emacs bindings** on `us(dvorak-alt-intl)` (`C-d`, `C-h`, `M-d`, `C-a`, `C-e`, `C-f`, `C-b`, `M-f`, `M-b`, `C-p`, `C-n`, `C-k`, `C-y`, `C-w`, `M-w`, `C-/`, `C-g`, `M-S-,`, `M-S-.`, `C-m`, `M-C-f`, `M-C-a`), using physical US-QWERTY `code` <-> US-Dvorak mapping to bypass ChromeOS's double-Dvorak `Ctrl` bug.
-- **`C-S-x` prefix popup**:
+- **`C-S-x` prefix popup**: registered via Chrome extension commands (`_execute_action` -> `Ctrl+Shift+X`), so it works globally in Chrome even when no text field is focused and can be customized at `chrome://extensions/shortcuts`:
   - **Native Split View**: `3` (split tab), `1` (unsplit, keep this pane), `0` (unsplit, keep other pane), `o` (other pane / next browser window).
   - **Filterable tab switcher (`b`)**: filter open browser tabs by title or host (`C-n`/`C-p`, `Enter`, `C-g`).
   - **Close active tab (`k`)**.
-- **Context-aware**: skips text-editing translations when no text input is focused (`contextID === 0`), while preserving browser shortcuts (`M-C-f` -> `C-f`, `M-C-a` -> `C-a`) and `C-S-x`.
+- **Context-aware**: skips text-editing translations when no text input is focused (`contextID === 0`), while preserving browser shortcuts (`M-C-f` -> `C-f`, `M-C-a` -> `C-a`).
 - **Options UI & configurable bypass**: configure multiline URL bypass patterns (`bypassUrlPatterns`, one case-insensitive regex per line with `#` comments and substring inclusion matching), test URLs live in the Options page, and toggle non-browser / Crostini window auto-bypass (`bypassNonBrowser`, default `true`).
 - **MV3 service worker keepalive**: 20s `getPlatformInfo()` heartbeat + 1-minute `chrome.alarms` watchdog while the IME is active.
 
