@@ -46,6 +46,13 @@ async function persistSessionState(): Promise<void> {
   await chrome.storage.session.set({ [SESSION_STATE_KEY]: state });
 }
 
+function setBypassed(next: boolean): void {
+  if (!isBypassed && next) {
+    engine.clearMark();
+  }
+  isBypassed = next;
+}
+
 async function refreshBypassState(): Promise<void> {
   const gen = ++bypassRefreshGen;
   try {
@@ -59,10 +66,12 @@ async function refreshBypassState(): Promise<void> {
       win.id === undefined ||
       win.id === chrome.windows.WINDOW_ID_NONE
     ) {
-      isBypassed = resolveNonBrowserBypass(
-        isBypassed,
-        openPopupCount > 0,
-        config.bypassNonBrowser,
+      setBypassed(
+        resolveNonBrowserBypass(
+          isBypassed,
+          openPopupCount > 0,
+          config.bypassNonBrowser,
+        ),
       );
       return;
     }
@@ -77,10 +86,10 @@ async function refreshBypassState(): Promise<void> {
     }
 
     const url = activeTab?.url ?? "";
-    isBypassed = matchBypassUrl(url, bypassPatterns) !== null;
+    setBypassed(matchBypassUrl(url, bypassPatterns) !== null);
   } catch {
     if (gen === bypassRefreshGen) {
-      isBypassed = false;
+      setBypassed(false);
     }
   }
 }
@@ -217,6 +226,7 @@ chrome.input.ime.onDeactivated.addListener(() => {
     await ensureInitialized();
     activeEngineID = null;
     activeContextId = 0;
+    engine.clearMark();
     keepalive.stop();
     await persistSessionState();
   });
@@ -225,6 +235,9 @@ chrome.input.ime.onDeactivated.addListener(() => {
 chrome.input.ime.onFocus.addListener((context) => {
   enqueueWork(async () => {
     await ensureInitialized();
+    if (context.contextID !== activeContextId) {
+      engine.clearMark();
+    }
     activeContextId = context.contextID;
     await persistSessionState();
   });
@@ -233,6 +246,7 @@ chrome.input.ime.onFocus.addListener((context) => {
 chrome.input.ime.onBlur.addListener((contextID) => {
   enqueueWork(async () => {
     await ensureInitialized();
+    engine.clearMark();
     if (activeContextId === contextID) {
       activeContextId = 0;
       await persistSessionState();

@@ -33,6 +33,7 @@ const SPECIAL_KEY_SPECS: Record<string, KeySpec> = {
   "<down>": { key: "ArrowDown", code: "ArrowDown", keyCode: 40 },
   "<escape>": { key: "Escape", code: "Escape", keyCode: 27 },
   "<enter>": { key: "Enter", code: "Enter", keyCode: 13 },
+  "<space>": { key: " ", code: "Space", keyCode: 32 },
 };
 
 const SPECIAL_EVENT_KEY_TO_TOKEN: Record<string, string> = {
@@ -46,6 +47,7 @@ const SPECIAL_EVENT_KEY_TO_TOKEN: Record<string, string> = {
   ArrowDown: "<down>",
   Escape: "<escape>",
   Enter: "<enter>",
+  " ": "<space>",
 };
 
 /**
@@ -143,8 +145,12 @@ export function parseSequence(dsl: string): KeyChord[] {
 }
 
 function normalizeDslKeyToken(raw: string): string {
-  if (raw.toUpperCase() === "RET") {
+  const upper = raw.toUpperCase();
+  if (upper === "RET") {
     return "<enter>";
+  }
+  if (upper === "SPACE") {
+    return "<space>";
   }
   if (raw.startsWith("<") && raw.endsWith(">") && raw.length > 2) {
     const lower = raw.toLowerCase();
@@ -224,6 +230,9 @@ export function normalizeEventKey(eventKey: string): string {
  * double-Dvorak `Ctrl` bug on `event.key`, falling back to `normalizeEventKey`.
  */
 export function resolveLogicalKey(event: { key: string; code?: string }): string {
+  if (event.code === "Space") {
+    return "<space>";
+  }
   if (event.code && Object.hasOwn(PHYSICAL_CODE_TO_DVORAK, event.code)) {
     return PHYSICAL_CODE_TO_DVORAK[event.code];
   }

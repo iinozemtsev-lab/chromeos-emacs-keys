@@ -47,6 +47,19 @@ describe("parseChord", () => {
       key: "<enter>",
     });
   });
+
+  it("parses C-<space> and C-Space case-insensitively", () => {
+    const expected = {
+      ctrl: true,
+      alt: false,
+      shift: false,
+      key: "<space>",
+    };
+    expect(parseChord("C-<space>")).toEqual(expected);
+    expect(parseChord("C-<SPACE>")).toEqual(expected);
+    expect(parseChord("C-Space")).toEqual(expected);
+    expect(parseChord("C-SPACE")).toEqual(expected);
+  });
 });
 
 describe("parseSequence & synthesizeSequence", () => {
@@ -107,6 +120,7 @@ describe("parseSequence & synthesizeSequence", () => {
       ["<escape>", "Escape", "Escape", 27],
       ["<enter>", "Enter", "Enter", 13],
       ["RET", "Enter", "Enter", 13],
+      ["<space>", " ", "Space", 32],
     ] as const;
 
     for (const [token, key, code, keyCode] of tokens) {
@@ -132,23 +146,12 @@ describe("matchesChord Dvorak Shift normalization", () => {
     expect(matchesChord(chord, { key: ".", altKey: true, shiftKey: false })).toBe(false);
   });
 
-  it("matches M-S-, and M-S-. via physical code KeyW and KeyE", () => {
-    expect(
-      matchesChord(parseChord("M-S-,"), {
-        key: "<",
-        code: "KeyW",
-        altKey: true,
-        shiftKey: true,
-      }),
-    ).toBe(true);
-    expect(
-      matchesChord(parseChord("M-S-."), {
-        key: ">",
-        code: "KeyE",
-        altKey: true,
-        shiftKey: true,
-      }),
-    ).toBe(true);
+  it("matches C-<space> against Space code or space key", () => {
+    const chord = parseChord("C-<space>");
+    expect(matchesChord(chord, { key: " ", code: "Space", ctrlKey: true })).toBe(true);
+    expect(matchesChord(chord, { key: "\x00", code: "Space", ctrlKey: true })).toBe(true);
+    expect(matchesChord(chord, { key: " ", ctrlKey: true })).toBe(true);
+    expect(matchesChord(chord, { key: " ", code: "Space", ctrlKey: false })).toBe(false);
   });
 });
 

@@ -2,9 +2,10 @@
 
 System-wide ChromeOS Manifest V3 IME extension providing Emacs keybindings on `us(dvorak-alt-intl)`.
 
-## Features (v0.1)
+## Features (v0.2)
 
-- **22 Emacs bindings** on `us(dvorak-alt-intl)` (`C-d`, `C-h`, `M-d`, `C-a`, `C-e`, `C-f`, `C-b`, `M-f`, `M-b`, `C-p`, `C-n`, `C-k`, `C-y`, `C-w`, `M-w`, `C-/`, `C-g`, `M-S-,`, `M-S-.`, `C-m`, `M-C-f`, `M-C-a`), using physical US-QWERTY `code` <-> US-Dvorak mapping to bypass ChromeOS's double-Dvorak `Ctrl` bug.
+- **23 Emacs bindings** on `us(dvorak-alt-intl)` (`C-Space`, `C-d`, `C-h`, `M-d`, `C-a`, `C-e`, `C-f`, `C-b`, `M-f`, `M-b`, `C-p`, `C-n`, `C-k`, `C-y`, `C-w`, `M-w`, `C-/`, `C-g`, `M-S-,`, `M-S-.`, `C-m`, `M-C-f`, `M-C-a`), using physical US-QWERTY `code` <-> US-Dvorak mapping to bypass ChromeOS's double-Dvorak `Ctrl` bug.
+- **Mark Mode (`C-Space`)**: set a selection mark with `C-Space`, extend the selection using navigation bindings (`C-f`, `C-b`, `M-f`, `M-b`, `C-a`, `C-e`, `C-p`, `C-n`, `M-S-,`, `M-S-.`), act on the selected region (`C-w` cut, `M-w` copy, or other edit commands), or cancel cleanly with `C-g` (collapses the selection without blurring the text field). Note: ChromeOS binds `Ctrl+Space` to input-method switching by default — open the ChromeOS **Shortcuts** app and move input-method switching to e.g. `Super+Space` so `C-Space` is delivered to the IME.
 - **`C-S-x` prefix popup**: registered via Chrome extension commands (`_execute_action` -> `Ctrl+Shift+X`), so it works globally in Chrome even when no text field is focused and can be customized at `chrome://extensions/shortcuts`:
   - **Native Split View**: `3` (split tab), `1` (unsplit, keep this pane), `0` (unsplit, keep other pane), `o` (other pane / next browser window).
   - **Filterable tab switcher (`b`)**: filter open browser tabs by title or host (`C-n`/`C-p`, `Enter`, `C-g`).
