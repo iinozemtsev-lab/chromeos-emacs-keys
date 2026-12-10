@@ -11,6 +11,26 @@ import {
 
 export const SYNTHETIC_TTL_MS = 150;
 
+const MODIFIER_CODES = new Set([
+  "ControlLeft",
+  "ControlRight",
+  "AltLeft",
+  "AltRight",
+  "ShiftLeft",
+  "ShiftRight",
+  "MetaLeft",
+  "MetaRight",
+]);
+
+const MODIFIER_KEYS = new Set(["Control", "Ctrl", "Alt", "Shift", "Meta", "OS"]);
+
+function isModifierOnlyKey(event: KeyEventInput): boolean {
+  if (event.code && MODIFIER_CODES.has(event.code)) {
+    return true;
+  }
+  return MODIFIER_KEYS.has(event.key);
+}
+
 export interface KeyEventInput {
   type: "keydown" | "keyup";
   key: string;
@@ -35,6 +55,7 @@ interface CompiledBinding {
   binding: KeyBinding;
   matchChord: KeyChord;
   translateSequence: KeyChord[];
+  markTranslateSequence?: KeyChord[];
 }
 
 interface SuppressionEntry {
@@ -55,13 +76,25 @@ export class KeymapEngine {
   private readonly compiled: CompiledBinding[];
   private readonly suppressionQueue: SuppressionEntry[] = [];
   private readonly consumedKeys = new Set<string>();
+  private markActive = false;
 
   constructor(bindings: KeyBinding[] = DEFAULT_BINDINGS) {
     this.compiled = bindings.map((binding) => ({
       binding,
       matchChord: parseChord(binding.match),
-      translateSequence: parseSequence(binding.translate),
+      translateSequence: binding.translate ? parseSequence(binding.translate) : [],
+      markTranslateSequence: binding.markTranslate
+        ? parseSequence(binding.markTranslate)
+        : undefined,
     }));
+  }
+
+  clearMark(): void {
+    this.markActive = false;
+  }
+
+  isMarkActive(): boolean {
+    return this.markActive;
   }
 
   handleKeyEvent(event: KeyEventInput, state: EngineState): EngineResult {
@@ -91,10 +124,11 @@ export class KeymapEngine {
       return { handled: false, synthesize: [] };
     }
 
-    // 2. Bypass check. Clear consumedKeys so a keydown before bypass does not
-    //    leave a stale entry that swallows an unrelated keyup after bypass ends.
+    // 2. Bypass check. Clear consumedKeys and markActive so a keydown before
+    //    bypass does not leave stale state after bypass ends.
     if (state.isBypassed) {
       this.consumedKeys.clear();
+      this.markActive = false;
       return { handled: false, synthesize: [] };
     }
 
@@ -121,7 +155,23 @@ export class KeymapEngine {
 
       this.recordConsumedKey(event.code, normalizedKey);
 
-      const synthesize = synthesizeSequence(entry.translateSequence);
+      if (entry.binding.action === "set-mark") {
+        this.markActive = true;
+        return { handled: true, synthesize: [] };
+      }
+
+      const wasMarkActive = this.markActive;
+      const sequence =
+        wasMarkActive && entry.markTranslateSequence
+          ? entry.markTranslateSequence
+          : entry.translateSequence;
+
+      const behavior = entry.binding.markBehavior ?? "clear";
+      if (behavior !== "extend") {
+        this.markActive = false;
+      }
+
+      const synthesize = synthesizeSequence(sequence);
       for (const synth of synthesize) {
         this.suppressionQueue.push({
           type: synth.type,
@@ -135,6 +185,10 @@ export class KeymapEngine {
       }
 
       return { handled: true, synthesize };
+    }
+
+    if (this.markActive && !isModifierOnlyKey(event)) {
+      this.markActive = false;
     }
 
     return { handled: false, synthesize: [] };

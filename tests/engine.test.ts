@@ -3,8 +3,8 @@ import { DEFAULT_BINDINGS } from "../src/keymap/defaults";
 import { KeymapEngine, SYNTHETIC_TTL_MS } from "../src/keymap/engine";
 
 describe("KeymapEngine", () => {
-  it("contains all 22 default bindings", () => {
-    expect(DEFAULT_BINDINGS).toHaveLength(22);
+  it("contains all 23 default bindings", () => {
+    expect(DEFAULT_BINDINGS).toHaveLength(23);
   });
 
   it("translates C-d to <delete> and pairs keydown/keyup suppression", () => {
@@ -338,5 +338,245 @@ describe("KeymapEngine", () => {
         { isBypassed: false, activeContextId: 1, now: 2026 },
       ),
     ).toEqual({ handled: false, synthesize: [] });
+  });
+
+  describe("Mark Mode (C-Space)", () => {
+    it("activates mark mode on C-Space when activeContextId !== 0 and suppresses matching keyup", () => {
+      const engine = new KeymapEngine();
+      expect(engine.isMarkActive()).toBe(false);
+
+      // Ignored when activeContextId === 0.
+      expect(
+        engine.handleKeyEvent(
+          { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+          { isBypassed: false, activeContextId: 0, now: 1000 },
+        ),
+      ).toEqual({ handled: false, synthesize: [] });
+      expect(engine.isMarkActive()).toBe(false);
+
+      // Activates when activeContextId !== 0.
+      const setMark = engine.handleKeyEvent(
+        { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 1010 },
+      );
+      expect(setMark).toEqual({ handled: true, synthesize: [] });
+      expect(engine.isMarkActive()).toBe(true);
+
+      // Matching keyup is suppressed and does not clear markActive.
+      expect(
+        engine.handleKeyEvent(
+          { type: "keyup", key: " ", code: "Space", ctrlKey: false },
+          { isBypassed: false, activeContextId: 1, now: 1020 },
+        ),
+      ).toEqual({ handled: true, synthesize: [] });
+      expect(engine.isMarkActive()).toBe(true);
+    });
+
+    it("does not clear markActive on modifier-only keydowns", () => {
+      const engine = new KeymapEngine();
+      engine.handleKeyEvent(
+        { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 1000 },
+      );
+      expect(engine.isMarkActive()).toBe(true);
+
+      const modifiers = [
+        { key: "Control", code: "ControlLeft", ctrlKey: true },
+        { key: "Ctrl", code: "ControlRight", ctrlKey: true },
+        { key: "Alt", code: "AltLeft", altKey: true },
+        { key: "Shift", code: "ShiftLeft", shiftKey: true },
+        { key: "Meta", code: "MetaLeft" },
+        { key: "OS" },
+      ];
+
+      for (const [i, mod] of modifiers.entries()) {
+        const res = engine.handleKeyEvent(
+          { type: "keydown", ...mod },
+          { isBypassed: false, activeContextId: 1, now: 1010 + i },
+        );
+        expect(res).toEqual({ handled: false, synthesize: [] });
+        expect(engine.isMarkActive()).toBe(true);
+      }
+    });
+
+    it("extends selection with shifted chords for all 10 navigation bindings and keeps markActive", () => {
+      const engine = new KeymapEngine();
+      engine.handleKeyEvent(
+        { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 1000 },
+      );
+
+      const cases = [
+        {
+          in: { key: "f", code: "KeyY", ctrlKey: true },
+          out: { key: "ArrowRight", code: "ArrowRight", ctrlKey: false, shiftKey: true },
+        },
+        {
+          in: { key: "b", code: "KeyN", ctrlKey: true },
+          out: { key: "ArrowLeft", code: "ArrowLeft", ctrlKey: false, shiftKey: true },
+        },
+        {
+          in: { key: "f", code: "KeyY", altKey: true },
+          out: { key: "ArrowRight", code: "ArrowRight", ctrlKey: true, shiftKey: true },
+        },
+        {
+          in: { key: "b", code: "KeyN", altKey: true },
+          out: { key: "ArrowLeft", code: "ArrowLeft", ctrlKey: true, shiftKey: true },
+        },
+        {
+          in: { key: "a", code: "KeyA", ctrlKey: true },
+          out: { key: "Home", code: "Home", ctrlKey: false, shiftKey: true },
+        },
+        {
+          in: { key: "e", code: "KeyD", ctrlKey: true },
+          out: { key: "End", code: "End", ctrlKey: false, shiftKey: true },
+        },
+        {
+          in: { key: "p", code: "KeyR", ctrlKey: true },
+          out: { key: "ArrowUp", code: "ArrowUp", ctrlKey: false, shiftKey: true },
+        },
+        {
+          in: { key: "n", code: "KeyL", ctrlKey: true },
+          out: { key: "ArrowDown", code: "ArrowDown", ctrlKey: false, shiftKey: true },
+        },
+        {
+          in: { key: "<", code: "KeyW", altKey: true, shiftKey: true },
+          out: { key: "Home", code: "Home", ctrlKey: true, shiftKey: true },
+        },
+        {
+          in: { key: ">", code: "KeyE", altKey: true, shiftKey: true },
+          out: { key: "End", code: "End", ctrlKey: true, shiftKey: true },
+        },
+      ];
+
+      for (const [i, c] of cases.entries()) {
+        const res = engine.handleKeyEvent(
+          { type: "keydown", ...c.in },
+          { isBypassed: false, activeContextId: 1, now: 1100 + i * 20 },
+        );
+        expect(res.handled).toBe(true);
+        expect(res.synthesize[0]).toMatchObject({ type: "keydown", ...c.out });
+        expect(res.synthesize[1]).toMatchObject({ type: "keyup", ...c.out });
+        expect(engine.isMarkActive()).toBe(true);
+
+        // Re-injected synthetic keydown passes through without clearing markActive.
+        expect(
+          engine.handleKeyEvent(
+            {
+              type: "keydown",
+              key: c.out.key,
+              code: c.out.code,
+              ctrlKey: c.out.ctrlKey,
+              shiftKey: c.out.shiftKey,
+            },
+            { isBypassed: false, activeContextId: 1, now: 1105 + i * 20 },
+          ),
+        ).toEqual({ handled: false, synthesize: [] });
+        expect(engine.isMarkActive()).toBe(true);
+      }
+    });
+
+    it("clears markActive after region/edit bindings (C-w, M-w, C-d, etc.)", () => {
+      const editEvents = [
+        { key: "w", code: "Comma", ctrlKey: true, expectedKey: "x" },
+        { key: "w", code: "Comma", altKey: true, expectedKey: "c" },
+        { key: "d", code: "KeyH", ctrlKey: true, expectedKey: "Delete" },
+        { key: "y", code: "KeyT", ctrlKey: true, expectedKey: "v" },
+      ];
+
+      for (const ev of editEvents) {
+        const engine = new KeymapEngine();
+        engine.handleKeyEvent(
+          { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+          { isBypassed: false, activeContextId: 1, now: 1000 },
+        );
+        expect(engine.isMarkActive()).toBe(true);
+
+        const res = engine.handleKeyEvent(
+          { type: "keydown", key: ev.key, code: ev.code, ctrlKey: ev.ctrlKey, altKey: ev.altKey },
+          { isBypassed: false, activeContextId: 1, now: 1010 },
+        );
+        expect(res.handled).toBe(true);
+        expect(res.synthesize[0]).toMatchObject({ key: ev.expectedKey });
+        expect(engine.isMarkActive()).toBe(false);
+      }
+    });
+
+    it("cancels mark mode on C-g by emitting <right> instead of <escape>", () => {
+      const engine = new KeymapEngine();
+
+      // Without markActive, C-g emits <escape>.
+      const noMark = engine.handleKeyEvent(
+        { type: "keydown", key: "g", code: "KeyU", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 1000 },
+      );
+      expect(noMark.handled).toBe(true);
+      expect(noMark.synthesize[0]).toMatchObject({ key: "Escape", code: "Escape" });
+
+      // With markActive, C-g clears markActive and emits <right>.
+      engine.handleKeyEvent(
+        { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 1010 },
+      );
+      expect(engine.isMarkActive()).toBe(true);
+
+      const withMark = engine.handleKeyEvent(
+        { type: "keydown", key: "g", code: "KeyU", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 1020 },
+      );
+      expect(withMark.handled).toBe(true);
+      expect(withMark.synthesize[0]).toMatchObject({
+        type: "keydown",
+        key: "ArrowRight",
+        code: "ArrowRight",
+        shiftKey: false,
+      });
+      expect(engine.isMarkActive()).toBe(false);
+    });
+
+    it("clears markActive on regular printable or raw arrow keydown", () => {
+      for (const raw of [
+        { key: "a", code: "KeyA" },
+        { key: "ArrowLeft", code: "ArrowLeft" },
+      ]) {
+        const engine = new KeymapEngine();
+        engine.handleKeyEvent(
+          { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+          { isBypassed: false, activeContextId: 1, now: 1000 },
+        );
+        expect(engine.isMarkActive()).toBe(true);
+
+        const res = engine.handleKeyEvent(
+          { type: "keydown", ...raw },
+          { isBypassed: false, activeContextId: 1, now: 1010 },
+        );
+        expect(res).toEqual({ handled: false, synthesize: [] });
+        expect(engine.isMarkActive()).toBe(false);
+      }
+    });
+
+    it("clears markActive on clearMark() and when isBypassed is true", () => {
+      const engine = new KeymapEngine();
+      engine.handleKeyEvent(
+        { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 1000 },
+      );
+      expect(engine.isMarkActive()).toBe(true);
+      engine.clearMark();
+      expect(engine.isMarkActive()).toBe(false);
+
+      engine.handleKeyEvent(
+        { type: "keydown", key: " ", code: "Space", ctrlKey: true },
+        { isBypassed: false, activeContextId: 1, now: 1010 },
+      );
+      expect(engine.isMarkActive()).toBe(true);
+
+      const bypassed = engine.handleKeyEvent(
+        { type: "keydown", key: "f", code: "KeyY", ctrlKey: true },
+        { isBypassed: true, activeContextId: 1, now: 1020 },
+      );
+      expect(bypassed).toEqual({ handled: false, synthesize: [] });
+      expect(engine.isMarkActive()).toBe(false);
+    });
   });
 });
